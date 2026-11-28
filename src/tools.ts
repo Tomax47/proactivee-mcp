@@ -131,6 +131,42 @@ function knowledgeBody(a: Record<string, unknown>): Record<string, unknown> {
   );
 }
 
+const REPORT_KINDS = ["DAILY_SUMMARY", "WEEKLY_SUMMARY", "QA_GUIDE", "INVESTIGATION", "FEATURE_BRIEF", "OTHER"] as const;
+
+const reportFields = {
+  kind: z.enum(REPORT_KINDS).describe("Daily or weekly summary, QA test guide, investigation, feature brief or other"),
+  title: z.string().min(1).max(255),
+  body: z.string().optional().describe(RICH_TEXT_FIELD),
+  project_id: z.string().nullable().optional().describe("Project the report belongs to, or null for none"),
+  period_start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional().describe("YYYY-MM-DD"),
+  period_end: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional().describe("YYYY-MM-DD"),
+  previous_report_id: z.string().nullable().optional().describe("Earlier report of the same series to continue, or null"),
+  task_ids: z.array(z.string().min(1)).max(50).optional().describe("Tasks the report covers. They must belong to project_id when it is set. Replaces the whole list."),
+  access_level: z
+    .enum(["PRIVATE", "ONLY_ME", "ORGANIZATION", "EVERYONE"])
+    .optional()
+    .describe("Who can open the share link. PRIVATE (default) turns it off. Only change it when the user asks to share the report."),
+  access_domain: z.string().nullable().optional().describe("Work-email domain for ORGANIZATION, e.g. acme.com. Optional when the user has exactly one work domain."),
+  status: z.enum(["DRAFT", "PUBLISHED"]).optional().describe("DRAFT (default) or PUBLISHED when ready for review. Approval is set by reviewers."),
+};
+
+function reportBody(a: Record<string, unknown>): Record<string, unknown> {
+  const map: Record<string, string> = {
+    project_id: "projectId",
+    period_start: "periodStart",
+    period_end: "periodEnd",
+    previous_report_id: "previousReportId",
+    task_ids: "taskIds",
+    access_level: "accessLevel",
+    access_domain: "accessDomain",
+  };
+  return Object.fromEntries(
+    Object.entries(a)
+      .filter(([k, v]) => v !== undefined && k !== "id")
+      .map(([k, v]) => [map[k] ?? k, v]),
+  );
+}
+
 function knowledgeTools(): ToolDef[] {
   return KNOWLEDGE.flatMap(({ key, singular, create }) => {
     const base = `/api/v1/knowledge-vault/${key}`;
@@ -188,7 +224,7 @@ function knowledgeTools(): ToolDef[] {
 /**
  * The complete tool surface. Anything added here must also be on the
  * server-side IDE route allowlist (lib/api-tokens/ide-policy.ts), which is what
- * actually limits a token. Still excluded: repository management, reports, the
+ * actually limits a token. Still excluded: repository management, the
  * assistant, integrations and token endpoints. Projects have no hard delete in
  * Proactive; project_delete sets status DISCARDED.
  */
@@ -386,6 +422,62 @@ export const TOOLS: ToolDef[] = [
     run: (c, a) => c.request("POST", "/api/v1/assistant/ask", { body: { prompt: a.prompt } }),
   }),
   ...knowledgeTools(),
+  tool({
+    name: "reports_list",
+    description:
+      "List reports (daily or weekly summaries, QA test guides, investigations, feature briefs) without their bodies. Pass latest=true to get only the newest match, for example to continue a series.",
+    readOnly: true,
+    shape: { kind: z.enum(REPORT_KINDS).optional(), project_id: z.string().optional(), latest: z.boolean().optional(), page, page_size: pageSize },
+    run: (c, a) =>
+      c.request("GET", "/api/v1/reports", {
+        query: { kind: a.kind, projectId: a.project_id, latest: a.latest ? "1" : undefined, page: a.page, pageSize: a.page_size },
+      }),
+  }),
+  tool({
+    name: "report_get",
+    description: "Get one report with its body, linked tasks and pull requests, comments and reviews.",
+    readOnly: true,
+    shape: { id: id("Report id") },
+    run: (c, a) => c.request("GET", `/api/v1/reports/${seg(a.id)}`),
+  }),
+  tool({
+    name: "report_create",
+    description:
+      "Create a report. The body is rich text: write it as HTML (see the body field for the supported formatting). Link the tasks it covers with task_ids and continue a series with previous_report_id. Reports start as private drafts.",
+    readOnly: false,
+    shape: reportFields,
+    run: (c, a) => c.request("POST", "/api/v1/reports", { body: reportBody(a) }),
+  }),
+  tool({
+    name: "report_update",
+    description:
+      "Update a report. Send only the fields to change. The body and task_ids are replaced as a whole, so fetch the report with report_get first when editing the body.",
+    readOnly: false,
+    shape: { id: id("Report id"), ...Object.fromEntries(Object.entries(reportFields).map(([k, v]) => [k, (v as z.ZodTypeAny).optional()])) },
+    run: (c, a) => c.request("PATCH", `/api/v1/reports/${seg(a.id)}`, { body: reportBody(a) }),
+  }),
+  tool({
+    name: "report_delete",
+    description: "Delete a report. Destructive.",
+    readOnly: false,
+    destructive: true,
+    shape: { id: id("Report id") },
+    run: (c, a) => c.request("DELETE", `/api/v1/reports/${seg(a.id)}`),
+  }),
+  tool({
+    name: "report_comments_list",
+    description: "Read the comments and reviews on a report.",
+    readOnly: true,
+    shape: { id: id("Report id") },
+    run: (c, a) => c.request("GET", `/api/v1/reports/${seg(a.id)}/comments`),
+  }),
+  tool({
+    name: "report_comment_create",
+    description: "Reply to the discussion on a report with a plain-text comment.",
+    readOnly: false,
+    shape: { id: id("Report id"), body: z.string().min(1).max(5000).describe("Plain-text comment") },
+    run: (c, a) => c.request("POST", `/api/v1/reports/${seg(a.id)}/comments`, { body: { body: a.body } }),
+  }),
 ];
 
 export function formatResult(data: unknown): string {
