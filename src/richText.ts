@@ -4,7 +4,7 @@
  * them through an allowlist sanitizer (lib/sanitizeHtml.ts in the app), so
  * anything outside this list is silently dropped. Keep the two in step.
  */
-export const RICH_TEXT_GUIDE = `Rich-text fields in Proactive (task description, project description, knowledge resource notes) are HTML rendered by a TipTap editor. Always send HTML. Markdown is not converted and shows up as literal "#", "**" and "-" characters. Plain text with newlines collapses into one paragraph.
+export const RICH_TEXT_GUIDE = `Rich-text fields in Proactive (task description, project description, knowledge resource notes, report body) are HTML rendered by a TipTap editor. Always send HTML. Markdown is not converted and shows up as literal "#", "**" and "-" characters. Plain text with newlines collapses into one paragraph.
 
 Supported elements (everything else is stripped):
 - Paragraphs and line breaks: <p>text</p>, <br>
@@ -27,7 +27,7 @@ Images, file attachments and HTML embeds need an uploaded attachment and cannot 
 
 Use structure where it helps: headings for sections, lists for steps and criteria, tables for comparisons, a toggle for long details, and color or highlight sparingly for emphasis.
 
-When updating an existing rich-text field, read it first (task_get, project_get or knowledge_resource_get), edit the returned HTML and send the whole field back. The update replaces the field; it does not append.`;
+When updating an existing rich-text field, read it first (task_get, project_get, knowledge_resource_get or report_get), edit the returned HTML and send the whole field back. The update replaces the field; it does not append.`;
 
 /** Short form for field descriptions; the full guide is in the server instructions. */
 export const RICH_TEXT_FIELD =

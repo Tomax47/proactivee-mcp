@@ -26,8 +26,8 @@ function setup(fetchImpl: typeof fetch, access = future()) {
 }
 
 describe("tool surface", () => {
-  it("exposes no repository, report, assistant or token tools", () => {
-    for (const t of TOOLS) assert.doesNotMatch(t.name, /report|assistant|repositor|token|integration/);
+  it("exposes no repository, assistant or token tools", () => {
+    for (const t of TOOLS) assert.doesNotMatch(t.name, /assistant|repositor|token|integration/);
   });
 
   it("marks exactly the delete tools as destructive", () => {
@@ -35,7 +35,8 @@ describe("tool surface", () => {
       TOOLS.filter((t) => t.destructive).map((t) => t.name).sort(),
       [
         "knowledge_category_delete", "knowledge_command_delete", "knowledge_prompt_delete",
-        "knowledge_resource_delete", "knowledge_runbook_delete", "knowledge_skill_delete", "project_delete", "task_delete",
+        "knowledge_resource_delete", "knowledge_runbook_delete", "knowledge_skill_delete", "project_delete", "report_delete",
+        "task_delete",
       ],
     );
     for (const t of TOOLS.filter((x) => x.destructive)) assert.equal(t.readOnly, false);
@@ -82,6 +83,85 @@ describe("tool surface", () => {
     assert.equal(seen[6].body, undefined);
     assert.deepEqual(JSON.parse(seen[7].body!), { title: "S", description: "Writes notes", categoryId: "c1", tags: ["docs"] });
     assert.deepEqual(JSON.parse(seen[8].body!), { description: null });
+  });
+
+  it("maps report tools to the expected requests", async () => {
+    const seen: { url: string; method?: string; body?: string }[] = [];
+    const { client } = setup((async (url: URL, init: RequestInit) => {
+      seen.push({ url: String(url), method: init.method, body: init.body as string });
+      return ok({});
+    }) as unknown as typeof fetch);
+    const run = (name: string, args: Record<string, unknown>) => {
+      const def = TOOLS.find((t) => t.name === name)!;
+      return def.run(client, z.object(def.shape).parse(args) as never);
+    };
+    await run("reports_list", { kind: "QA_GUIDE", project_id: "p1", latest: true, page_size: 5 });
+    await run("reports_list", {});
+    await run("report_get", { id: "r/1" });
+    await run("report_create", {
+      kind: "QA_GUIDE",
+      title: "T",
+      body: "<p>x</p>",
+      project_id: "p1",
+      period_start: "2026-11-25",
+      previous_report_id: "r0",
+      task_ids: ["t1", "t2"],
+      access_level: "ORGANIZATION",
+      status: "PUBLISHED",
+    });
+    await run("report_update", { id: "r1", title: "New", project_id: null, task_ids: [] });
+    await run("report_delete", { id: "r1" });
+    await run("report_comments_list", { id: "r1" });
+    await run("report_comment_create", { id: "r1", body: "Fixed" });
+    assert.deepEqual(
+      seen.map((s) => `${s.method} ${new URL(s.url).pathname}${new URL(s.url).search}`),
+      [
+        "GET /api/v1/reports?kind=QA_GUIDE&projectId=p1&latest=1&pageSize=5",
+        "GET /api/v1/reports",
+        "GET /api/v1/reports/r%2F1",
+        "POST /api/v1/reports",
+        "PATCH /api/v1/reports/r1",
+        "DELETE /api/v1/reports/r1",
+        "GET /api/v1/reports/r1/comments",
+        "POST /api/v1/reports/r1/comments",
+      ],
+    );
+    assert.deepEqual(JSON.parse(seen[3].body!), {
+      kind: "QA_GUIDE",
+      title: "T",
+      body: "<p>x</p>",
+      projectId: "p1",
+      periodStart: "2026-11-25",
+      previousReportId: "r0",
+      taskIds: ["t1", "t2"],
+      accessLevel: "ORGANIZATION",
+      status: "PUBLISHED",
+    });
+    assert.deepEqual(JSON.parse(seen[4].body!), { title: "New", projectId: null, taskIds: [] });
+    assert.equal(seen[5].body, undefined);
+    assert.deepEqual(JSON.parse(seen[7].body!), { body: "Fixed" });
+  });
+
+  it("marks the report read tools read-only and the write tools writable", () => {
+    for (const name of ["reports_list", "report_get", "report_comments_list"]) {
+      assert.equal(TOOLS.find((t) => t.name === name)?.readOnly, true, name);
+    }
+    for (const name of ["report_create", "report_update", "report_comment_create"]) {
+      const def = TOOLS.find((t) => t.name === name);
+      assert.equal(def?.readOnly, false, name);
+      assert.equal(def?.destructive, false, name);
+    }
+  });
+
+  it("rejects bad report input before any request", () => {
+    const def = TOOLS.find((t) => t.name === "report_create")!;
+    const parse = (args: Record<string, unknown>) => z.object(def.shape).safeParse(args).success;
+    assert.equal(parse({ kind: "QA_GUIDE", title: "T" }), true);
+    assert.equal(parse({ kind: "NOPE", title: "T" }), false);
+    assert.equal(parse({ kind: "QA_GUIDE", title: "" }), false);
+    assert.equal(parse({ kind: "QA_GUIDE", title: "T", status: "APPROVED" }), false);
+    assert.equal(parse({ kind: "QA_GUIDE", title: "T", period_start: "26/11/2026" }), false);
+    assert.equal(parse({ kind: "QA_GUIDE", title: "T", task_ids: Array.from({ length: 51 }, (_, i) => `t${i}`) }), false);
   });
 
   it("exposes github_pull_request_merge_readiness_get as a read-only tool", () => {
