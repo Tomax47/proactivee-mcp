@@ -435,7 +435,7 @@ export const TOOLS: ToolDef[] = [
   }),
   tool({
     name: "report_get",
-    description: "Get one report with its body, linked tasks and pull requests, comments and reviews.",
+    description: "Get one report with its body, linked tasks and pull requests, comment threads, QA points and reviews.",
     readOnly: true,
     shape: { id: id("Report id") },
     run: (c, a) => c.request("GET", `/api/v1/reports/${seg(a.id)}`),
@@ -466,17 +466,52 @@ export const TOOLS: ToolDef[] = [
   }),
   tool({
     name: "report_comments_list",
-    description: "Read the comments and reviews on a report.",
+    description:
+      "Read the comment threads, QA points and reviews on a report. Each thread has the report text it is attached to (quote), its replies and whether it is resolved. points lists a QA guide's steps with their key and who marked them done.",
     readOnly: true,
     shape: { id: id("Report id") },
     run: (c, a) => c.request("GET", `/api/v1/reports/${seg(a.id)}/comments`),
   }),
   tool({
     name: "report_comment_create",
-    description: "Reply to the discussion on a report with a plain-text comment.",
+    description:
+      "Comment on a report with plain text. Comments are attached to report text: reply to a thread with parent_id, or start a new thread with quote. One of the two is required.",
     readOnly: false,
-    shape: { id: id("Report id"), body: z.string().min(1).max(5000).describe("Plain-text comment") },
-    run: (c, a) => c.request("POST", `/api/v1/reports/${seg(a.id)}/comments`, { body: { body: a.body } }),
+    shape: {
+      id: id("Report id"),
+      body: z.string().min(1).max(5000).describe("Plain-text comment"),
+      parent_id: z.string().min(1).max(64).optional().describe("Comment to reply to. Replying reopens a resolved thread."),
+      quote: z.string().min(1).max(2000).optional().describe("To start a thread: the report text it is about, copied exactly from the body"),
+      quote_prefix: z.string().max(200).optional().describe("A little text just before the quote, when the quote repeats"),
+      quote_suffix: z.string().max(200).optional().describe("A little text just after the quote"),
+    },
+    run: (c, a) =>
+      c.request("POST", `/api/v1/reports/${seg(a.id)}/comments`, {
+        body: { body: a.body, parentId: a.parent_id, quote: a.quote, quotePrefix: a.quote_prefix, quoteSuffix: a.quote_suffix },
+      }),
+  }),
+  tool({
+    name: "report_comment_resolve",
+    description: "Resolve or reopen a comment thread on a report.",
+    readOnly: false,
+    shape: {
+      id: id("Report id"),
+      comment_id: id("Id of the thread's first comment"),
+      resolved: z.boolean().describe("true to resolve, false to reopen"),
+    },
+    run: (c, a) =>
+      c.request("PATCH", `/api/v1/reports/${seg(a.id)}/comments/${seg(a.comment_id)}`, { body: { resolved: a.resolved } }),
+  }),
+  tool({
+    name: "report_point_update",
+    description: "Mark a step of a QA guide done or not done.",
+    readOnly: false,
+    shape: {
+      id: id("Report id"),
+      point_key: z.string().min(1).max(64).describe("Point key from report_comments_list"),
+      done: z.boolean().describe("true to mark done, false to clear"),
+    },
+    run: (c, a) => c.request("PATCH", `/api/v1/reports/${seg(a.id)}/points`, { body: { pointKey: a.point_key, done: a.done } }),
   }),
 ];
 

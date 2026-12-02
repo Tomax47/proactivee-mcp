@@ -43,8 +43,8 @@ Read: `me_get`, `projects_list`, `project_get`, `tasks_list`, `task_get`, `task_
 `github_pull_requests_list`, `github_pull_request_get`, `github_pull_request_logs_get`,
 `reports_list`, `report_get`, `report_comments_list`, and `knowledge_<kind>_list` / `knowledge_<kind>_get`.
 Write: `project_create`, `project_update`, `task_create`, `task_update`, `task_update_status`,
-`task_link_pull_request`, `report_create`, `report_update`, `report_comment_create`, and
-`knowledge_<kind>_create` / `_update`.
+`task_link_pull_request`, `report_create`, `report_update`, `report_comment_create`, `report_comment_resolve`,
+`report_point_update`, and `knowledge_<kind>_create` / `_update`.
 Destructive (flagged `destructiveHint`): `project_delete`, `task_delete`, `report_delete`, `knowledge_<kind>_delete`.
 
 `<kind>` is one of `prompt`, `runbook`, `command`, `resource`, `skill`, `category`. Skill tools handle metadata

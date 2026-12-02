@@ -112,7 +112,10 @@ describe("tool surface", () => {
     await run("report_update", { id: "r1", title: "New", project_id: null, task_ids: [] });
     await run("report_delete", { id: "r1" });
     await run("report_comments_list", { id: "r1" });
-    await run("report_comment_create", { id: "r1", body: "Fixed" });
+    await run("report_comment_create", { id: "r1", body: "Fixed", parent_id: "c1" });
+    await run("report_comment_create", { id: "r1", body: "Why?", quote: "Open the page", quote_suffix: " twice" });
+    await run("report_comment_resolve", { id: "r1", comment_id: "c/1", resolved: true });
+    await run("report_point_update", { id: "r1", point_key: "p-1", done: false });
     assert.deepEqual(
       seen.map((s) => `${s.method} ${new URL(s.url).pathname}${new URL(s.url).search}`),
       [
@@ -124,6 +127,9 @@ describe("tool surface", () => {
         "DELETE /api/v1/reports/r1",
         "GET /api/v1/reports/r1/comments",
         "POST /api/v1/reports/r1/comments",
+        "POST /api/v1/reports/r1/comments",
+        "PATCH /api/v1/reports/r1/comments/c%2F1",
+        "PATCH /api/v1/reports/r1/points",
       ],
     );
     assert.deepEqual(JSON.parse(seen[3].body!), {
@@ -139,14 +145,17 @@ describe("tool surface", () => {
     });
     assert.deepEqual(JSON.parse(seen[4].body!), { title: "New", projectId: null, taskIds: [] });
     assert.equal(seen[5].body, undefined);
-    assert.deepEqual(JSON.parse(seen[7].body!), { body: "Fixed" });
+    assert.deepEqual(JSON.parse(seen[7].body!), { body: "Fixed", parentId: "c1" });
+    assert.deepEqual(JSON.parse(seen[8].body!), { body: "Why?", quote: "Open the page", quoteSuffix: " twice" });
+    assert.deepEqual(JSON.parse(seen[9].body!), { resolved: true });
+    assert.deepEqual(JSON.parse(seen[10].body!), { pointKey: "p-1", done: false });
   });
 
   it("marks the report read tools read-only and the write tools writable", () => {
     for (const name of ["reports_list", "report_get", "report_comments_list"]) {
       assert.equal(TOOLS.find((t) => t.name === name)?.readOnly, true, name);
     }
-    for (const name of ["report_create", "report_update", "report_comment_create"]) {
+    for (const name of ["report_create", "report_update", "report_comment_create", "report_comment_resolve", "report_point_update"]) {
       const def = TOOLS.find((t) => t.name === name);
       assert.equal(def?.readOnly, false, name);
       assert.equal(def?.destructive, false, name);
