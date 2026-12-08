@@ -4,7 +4,7 @@ import { RICH_TEXT_FIELD } from "./richText.js";
 
 export const MAX_OUTPUT_CHARS = 20_000;
 
-const TASK_STATUSES = ["DRAFT", "TODO", "IN_PROGRESS", "REVIEW", "TESTING", "DONE", "BLOCKED", "ON_HOLD"] as const;
+const TASK_STATUSES = ["DRAFT", "TODO", "IN_PROGRESS", "NEEDS_INFO", "REVIEW", "TESTING", "READY_FOR_RELEASE", "DONE", "BLOCKED", "ON_HOLD", "CANCELLED", "WONT_FIX", "DUPLICATE", "CANNOT_REPRODUCE"] as const;
 
 const id = (description: string) => z.string().min(1).max(100).describe(description);
 const page = z.number().int().min(1).optional();
@@ -34,7 +34,7 @@ function tool<S extends z.ZodRawShape>(def: {
 }
 
 const TASK_PRIORITIES = ["LOW", "MEDIUM", "HIGH", "URGENT"] as const;
-const TASK_TYPES = ["FEATURE", "TESTS", "BUG_FIX", "UI_UPDATE", "PERFORMANCE_UPLIFT", "INVESTIGATION"] as const;
+const TASK_TYPES = ["FEATURE", "IMPROVEMENT", "BUG_FIX", "HOTFIX", "REGRESSION", "SECURITY", "PERFORMANCE_UPLIFT", "UI_UPDATE", "DESIGN", "REFACTOR", "TESTS", "DOCUMENTATION", "INFRASTRUCTURE", "CHORE", "INVESTIGATION", "SUPPORT"] as const;
 const BUG_SEVERITIES = ["LOW", "MODERATE", "HIGH", "CRITICAL", "FATAL"] as const;
 const PROJECT_STATUSES = ["ACTIVE", "PAUSED", "FINISHED", "ARCHIVED", "DISCARDED"] as const;
 
@@ -44,7 +44,7 @@ const taskFields = {
   status: z.enum(TASK_STATUSES).optional(),
   priority: z.enum(TASK_PRIORITIES).optional(),
   type: z.enum(TASK_TYPES),
-  bug_severity: z.enum(BUG_SEVERITIES).optional().describe("Only valid when type is BUG_FIX"),
+  bug_severity: z.enum(BUG_SEVERITIES).optional().describe("Only valid when type is BUG_FIX, HOTFIX, REGRESSION or SECURITY"),
   assigned_to_id: z.string().optional().describe("User id of the assignee"),
   due_date: z.string().optional().describe("ISO date"),
   estimated_hours: z.number().min(0).optional(),
