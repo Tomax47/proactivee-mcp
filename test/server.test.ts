@@ -47,6 +47,7 @@ describe("rich text guidance", () => {
       ["knowledge_resource_update", "notes"],
       ["report_create", "body"],
       ["report_update", "body"],
+      ["release_update", "notes"],
     ];
     for (const [toolName, field] of fields) {
       const tool = tools.find((t) => t.name === toolName);

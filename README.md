@@ -41,11 +41,14 @@ It opens no network port. The production MCP container is not involved.
 
 Read: `me_get`, `projects_list`, `project_get`, `tasks_list`, `task_get`, `task_pull_requests_list`,
 `github_pull_requests_list`, `github_pull_request_get`, `github_pull_request_logs_get`,
-`reports_list`, `report_get`, `report_comments_list`, and `knowledge_<kind>_list` / `knowledge_<kind>_get`.
+`reports_list`, `report_get`, `report_comments_list`, `releases_list`, `release_get`, and `knowledge_<kind>_list` / `knowledge_<kind>_get`.
 Write: `project_create`, `project_update`, `task_create`, `task_update`, `task_update_status`,
 `task_link_pull_request`, `report_create`, `report_update`, `report_comment_create`, `report_comment_resolve`,
-`report_point_update`, and `knowledge_<kind>_create` / `_update`.
-Destructive (flagged `destructiveHint`): `project_delete`, `task_delete`, `report_delete`, `knowledge_<kind>_delete`.
+`report_point_update`, `release_create`, `release_update`, `release_tasks_update`, `release_reports_update`,
+and `knowledge_<kind>_create` / `_update`.
+Destructive (flagged `destructiveHint`): `project_delete`, `task_delete`, `report_delete`, `knowledge_<kind>_delete`,
+`release_update_status`. Releases can't be deleted or marked as released from here, and the QA gate can't be
+overridden; do those in Proactive.
 
 `<kind>` is one of `prompt`, `runbook`, `command`, `resource`, `skill`, `category`. Skill tools handle metadata
 only (title, description, category, tags); the skill's `.md` or `.zip` file is uploaded in the Proactive app. Proactive has no hard project delete,
