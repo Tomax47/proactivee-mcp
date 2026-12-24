@@ -167,6 +167,94 @@ function reportBody(a: Record<string, unknown>): Record<string, unknown> {
   );
 }
 
+/** Marking a release as released is done in Proactive, so it is not offered. */
+const RELEASE_STATUSES = ["PLANNED", "IN_QA", "QA_PASSED", "PREPPING"] as const;
+
+const releasePath = (projectId: string, releaseId?: string) =>
+  `/api/v1/projects/${seg(projectId)}/releases${releaseId ? `/${seg(releaseId)}` : ""}`;
+
+const releaseIds = { project_id: id("Project id"), release_id: id("Release id from releases_list") };
+
+const taskRefs = z.array(z.string().min(1).max(100)).max(200).optional();
+const reportRefs = z.array(z.string().min(1).max(100)).max(50).optional();
+
+const releaseFields = {
+  version: z.string().min(1).max(64).describe('Version, e.g. "v1.4.0"'),
+  name: z.string().max(255).nullable().optional().describe("Short name, or null to clear it"),
+  target_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional().describe("YYYY-MM-DD, or null to clear it"),
+};
+
+function releaseTools(): ToolDef[] {
+  return [
+    tool({
+      name: "releases_list",
+      description: "List a project's releases with status, target date and task and QA guide counts.",
+      readOnly: true,
+      shape: { project_id: id("Project id") },
+      run: (c, a) => c.request("GET", releasePath(a.project_id)),
+    }),
+    tool({
+      name: "release_get",
+      description: "Get one release with its tasks, their pull requests, its QA guides and what still blocks QA.",
+      readOnly: true,
+      shape: releaseIds,
+      run: (c, a) => c.request("GET", releasePath(a.project_id, a.release_id)),
+    }),
+    tool({
+      name: "release_create",
+      description: "Create a release in a project, optionally with its tasks. Returns added and skipped tasks.",
+      readOnly: false,
+      shape: { project_id: id("Project id"), ...releaseFields, task_ids: taskRefs.describe("Task ids or short ids") },
+      run: (c, a) =>
+        c.request("POST", releasePath(a.project_id), {
+          body: { version: a.version, name: a.name, targetDate: a.target_date, taskIds: a.task_ids },
+        }),
+    }),
+    tool({
+      name: "release_update",
+      description: "Edit a release's version, name, target date or notes. Send only the fields to change. A released version can't be edited.",
+      readOnly: false,
+      shape: {
+        ...releaseIds,
+        version: releaseFields.version.optional(),
+        name: releaseFields.name,
+        target_date: releaseFields.target_date,
+        notes: z.string().optional().describe(RICH_TEXT_FIELD),
+      },
+      run: (c, a) =>
+        c.request("PATCH", releasePath(a.project_id, a.release_id), {
+          body: { version: a.version, name: a.name, targetDate: a.target_date, notes: a.notes },
+        }),
+    }),
+    tool({
+      name: "release_update_status",
+      description:
+        "Move a release one step forward or any number back. QA_PASSED and PREPPING need every attached QA guide done. Marking as released is done in Proactive. Only move a release when the user asks for it.",
+      readOnly: false,
+      destructive: true,
+      shape: { ...releaseIds, status: z.enum(RELEASE_STATUSES) },
+      run: (c, a) =>
+        c.request("POST", `${releasePath(a.project_id, a.release_id)}/status`, { body: { status: a.status } }),
+    }),
+    tool({
+      name: "release_tasks_update",
+      description: "Add tasks to a release and/or remove them. Returns added, removed and skipped tasks with reasons.",
+      readOnly: false,
+      shape: { ...releaseIds, add: taskRefs.describe("Task ids or short ids"), remove: taskRefs.describe("Task ids or short ids") },
+      run: (c, a) =>
+        c.request("PATCH", `${releasePath(a.project_id, a.release_id)}/tasks`, { body: { add: a.add, remove: a.remove } }),
+    }),
+    tool({
+      name: "release_reports_update",
+      description: "Attach QA guide reports to a release and/or detach them. Returns added, removed and skipped guides.",
+      readOnly: false,
+      shape: { ...releaseIds, add: reportRefs.describe("QA guide report ids"), remove: reportRefs.describe("QA guide report ids") },
+      run: (c, a) =>
+        c.request("PATCH", `${releasePath(a.project_id, a.release_id)}/reports`, { body: { add: a.add, remove: a.remove } }),
+    }),
+  ];
+}
+
 function knowledgeTools(): ToolDef[] {
   return KNOWLEDGE.flatMap(({ key, singular, create }) => {
     const base = `/api/v1/knowledge-vault/${key}`;
@@ -422,6 +510,7 @@ export const TOOLS: ToolDef[] = [
     run: (c, a) => c.request("POST", "/api/v1/assistant/ask", { body: { prompt: a.prompt } }),
   }),
   ...knowledgeTools(),
+  ...releaseTools(),
   tool({
     name: "reports_list",
     description:

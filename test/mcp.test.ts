@@ -30,12 +30,12 @@ describe("tool surface", () => {
     for (const t of TOOLS) assert.doesNotMatch(t.name, /assistant|repositor|token|integration/);
   });
 
-  it("marks exactly the delete tools as destructive", () => {
+  it("marks exactly the delete and release move tools as destructive", () => {
     assert.deepEqual(
       TOOLS.filter((t) => t.destructive).map((t) => t.name).sort(),
       [
         "knowledge_category_delete", "knowledge_command_delete", "knowledge_prompt_delete",
-        "knowledge_resource_delete", "knowledge_runbook_delete", "knowledge_skill_delete", "project_delete", "report_delete",
+        "knowledge_resource_delete", "knowledge_runbook_delete", "knowledge_skill_delete", "project_delete", "release_update_status", "report_delete",
         "task_delete",
       ],
     );
@@ -308,5 +308,52 @@ describe("token handling", () => {
   it("surfaces API errors without throwing away the message", async () => {
     const { client } = setup((async () => fail(403, "This endpoint is not available to IDE tokens")) as unknown as typeof fetch);
     await assert.rejects(() => client.request("GET", "/api/v1/reports"), /not available to IDE tokens/);
+  });
+});
+
+describe("release tools", () => {
+  const tool = (name: string) => TOOLS.find((t) => t.name === name)!;
+
+  it("maps release tools to the expected requests", async () => {
+    const calls: [string, string, unknown][] = [];
+    const client = {
+      request: async (method: string, path: string, opts?: { body?: unknown }) => {
+        calls.push([method, path, opts?.body && JSON.parse(JSON.stringify(opts.body))]);
+      },
+    };
+    const run = (name: string, args: Record<string, unknown>) => tool(name).run(client as never, args as never);
+    const ids = { project_id: "p1", release_id: "r/1" };
+    const base = "/api/v1/projects/p1/releases";
+
+    await run("releases_list", { project_id: "p1" });
+    await run("release_get", ids);
+    await run("release_create", { project_id: "p1", version: "v2", target_date: "2027-01-01", task_ids: ["t1"] });
+    await run("release_update", { ...ids, name: null });
+    await run("release_update_status", { ...ids, status: "IN_QA" });
+    await run("release_tasks_update", { ...ids, add: ["t1"] });
+    await run("release_reports_update", { ...ids, remove: ["q1"] });
+
+    assert.deepEqual(calls, [
+      ["GET", base, undefined],
+      ["GET", `${base}/r%2F1`, undefined],
+      ["POST", base, { version: "v2", targetDate: "2027-01-01", taskIds: ["t1"] }],
+      ["PATCH", `${base}/r%2F1`, { name: null }],
+      ["POST", `${base}/r%2F1/status`, { status: "IN_QA" }],
+      ["PATCH", `${base}/r%2F1/tasks`, { add: ["t1"] }],
+      ["PATCH", `${base}/r%2F1/reports`, { remove: ["q1"] }],
+    ]);
+  });
+
+  it("offers no way to delete, release or override", () => {
+    assert.equal(TOOLS.find((t) => t.name === "release_delete"), undefined);
+    const shape = z.object(tool("release_update_status").shape).strict();
+    const ids = { project_id: "p", release_id: "r" };
+    assert.equal(shape.safeParse({ ...ids, status: "RELEASED" }).success, false);
+    assert.equal(shape.safeParse({ ...ids, status: "IN_QA", override_reason: "x" }).success, false);
+  });
+
+  it("marks only the release read tools read-only", () => {
+    const releaseNames = TOOLS.filter((t) => /^releases?_/.test(t.name));
+    assert.deepEqual(releaseNames.filter((t) => t.readOnly).map((t) => t.name), ["releases_list", "release_get"]);
   });
 });
